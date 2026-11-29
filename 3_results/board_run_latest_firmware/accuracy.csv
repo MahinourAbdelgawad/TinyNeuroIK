@@ -1,0 +1,4 @@
+solver,n,mean_mm,p95_mm,max_mm,max_pitch_err_deg
+closed_form,200,0.0,0.0,0.0,0.0
+nn_f32,200,4.4401,8.8953,13.695,1.3522
+nn_int8,200,9.9993,19.4506,29.5586,4.2591

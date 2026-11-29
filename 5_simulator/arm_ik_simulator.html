@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>5-DOF arm IK simulator</title>
+<style>
+:root{--bg:#f7f7f5;--panel:#ffffff;--text:#1f1f1d;--muted:#6b6a65;--border:#e3e1da;--accent:#534AB7;--accent-soft:#EEEDFE;--ok:#0F6E56;--ok-soft:#E1F5EE;--warn:#854F0B;--warn-soft:#FAEEDA;--bad:#A32D2D;--bad-soft:#FCEBEB;--scene:#f1efe8;--input:#fbfbf9}
+@media (prefers-color-scheme: dark){:root{--bg:#1c1c1a;--panel:#262624;--text:#ecebe6;--muted:#a3a29b;--border:#3a3a37;--accent:#AFA9EC;--accent-soft:#2f2c4f;--ok:#5DCAA5;--ok-soft:#173a30;--warn:#EF9F27;--warn-soft:#3d2c10;--bad:#F09595;--bad-soft:#3f1d1d;--scene:#22221f;--input:#2d2d2a}}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);font-size:14px;line-height:1.45}
+header{padding:14px 20px;border-bottom:1px solid var(--border);display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;background:var(--panel)}
+header h1{font-size:18px;font-weight:600;margin:0}
+header span{color:var(--muted);font-size:13px}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 370px}
+#view{position:relative;height:72vh;min-height:520px;background:var(--scene)}
+#view canvas{display:block}
+.overlay{position:absolute;left:12px;top:12px;background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:8px 12px;font-size:12.5px;line-height:1.65;max-width:330px;opacity:.96}
+.overlay b{font-weight:600}
+.legend{position:absolute;left:12px;bottom:12px;background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:12px;display:flex;gap:12px;flex-wrap:wrap;opacity:.96}
+.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.hint{position:absolute;right:12px;bottom:12px;font-size:12px;color:var(--muted)}
+aside{border-left:1px solid var(--border);background:var(--panel);padding:6px 16px 16px;overflow-y:auto;height:72vh;min-height:520px}
+aside h2{font-size:13.5px;font-weight:600;margin:16px 0 8px;display:flex;justify-content:space-between;align-items:center}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+label.f{font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:6px}
+input[type=number],select,textarea{background:var(--input);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:5px 7px;font:inherit;font-size:13px}
+input[type=number]{width:74px}
+textarea{width:100%;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;resize:vertical}
+button{background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 11px;font:inherit;font-size:13px;cursor:pointer}
+button:hover{border-color:var(--muted)}
+button.primary{background:var(--accent);color:var(--panel);border-color:var(--accent)}
+.slider{display:grid;grid-template-columns:52px 1fr 64px;gap:8px;align-items:center;margin-bottom:4px;font-size:12.5px}
+.slider span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%}
+.readout{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
+.readout td,.readout th{padding:3px 4px;border-bottom:1px solid var(--border);text-align:right}
+.readout th:first-child,.readout td:first-child{text-align:left}
+.readout th{color:var(--muted);font-weight:500}
+.pill{display:inline-block;padding:1px 8px;border-radius:10px;font-size:11.5px;font-weight:500}
+.p-ok{background:var(--ok-soft);color:var(--ok)}.p-warn{background:var(--warn-soft);color:var(--warn)}.p-bad{background:var(--bad-soft);color:var(--bad)}.p-acc{background:var(--accent-soft);color:var(--accent)}
+.note{font-size:12px;color:var(--muted);margin:4px 0 8px}
+.msg{font-size:12px;margin-top:6px;min-height:16px}
+.tablewrap{padding:14px 20px 28px}
+.stats{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.stat{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:8px 12px;min-width:170px}
+.stat .k{font-size:12px;color:var(--muted)}.stat .v{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+.scroll{position:relative;max-height:380px;overflow:auto;border:1px solid var(--border);border-radius:8px;background:var(--panel)}
+table.tests{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
+table.tests th{position:sticky;top:0;background:var(--panel);color:var(--muted);font-weight:500;text-align:right;padding:6px 8px;border-bottom:1px solid var(--border)}
+table.tests td{text-align:right;padding:4px 8px;border-bottom:1px solid var(--border)}
+table.tests th:nth-child(-n+2),table.tests td:nth-child(-n+2){text-align:left}
+table.tests tr{cursor:pointer}
+table.tests tr:hover td{background:var(--accent-soft)}
+table.tests tr.sel td{background:var(--accent-soft);font-weight:600}
+.err-ok{color:var(--ok)}.err-warn{color:var(--warn)}.err-bad{color:var(--bad)}
+@media (max-width:900px){.main{grid-template-columns:1fr}aside{border-left:none;border-top:1px solid var(--border);height:auto}#view{height:60vh;min-height:380px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>5-DOF arm: inverse kinematics simulator</h1>
+  <span>Closed-form (elbow-up) IK, checked with forward kinematics. Paste neural-network predictions to compare them on the same tests.</span>
+</header>
+
+<div class="main">
+  <div id="view">
+    <div class="overlay" id="overlay">Loading 3D view…</div>
+    <div class="legend">
+      <span><i class="sw" style="background:#7F77DD"></i>Closed-form arm</span>
+      <span><i class="sw" style="background:#D85A30;opacity:.6"></i>Neural (ghost)</span>
+      <span><i class="sw" style="background:#EF9F27"></i>Target + pitch</span>
+      <span><i class="sw" style="background:#888780"></i>Test targets</span>
+    </div>
+    <div class="hint">Drag to orbit · scroll to zoom · right-drag to pan</div>
+  </div>
+
+  <aside>
+    <h2>Selected test</h2>
+    <div id="readout"></div>
+
+    <h2>Test set</h2>
+    <div class="row">
+      <label class="f">Random tests <input type="number" id="nTests" value="200" min="10" max="5000" step="10"></label>
+      <label class="f">Seed <input type="number" id="seed" value="42"></label>
+    </div>
+    <div class="row">
+      <button class="primary" id="regen">Generate</button>
+      <button id="prev">◀ Prev</button>
+      <button id="next">Next ▶</button>
+      <button id="play">▶ Play all</button>
+    </div>
+    <div class="row">
+      <label class="f"><input type="checkbox" id="showCloud" checked> Show all targets</label>
+      <label class="f"><input type="checkbox" id="showGhost" checked> Show neural arm</label>
+    </div>
+    <p class="note">Random tests: joint angles sampled uniformly inside the limits (elbow-up), kept only if the gripper stays above the table, |pitch| ≤ 90° and the tip is ≥ 20 mm in front of the base axis (a tip that swings behind the base makes atan2 flip θ1, so the sample would not match its own angles); then FK gives the target. Six special cases (S1–S6) are added: home, the singular fully stretched pose, pointing down, folded near the base, an out-of-limits pose and an unreachable target.</p>
+
+    <h2>Manual target <span class="pill p-acc" id="manualPill" style="display:none">manual mode</span></h2>
+    <div class="slider"><span>x (mm)</span><input type="range" id="mx" min="-50" max="400" value="200"><span id="mxv"></span></div>
+    <div class="slider"><span>y (mm)</span><input type="range" id="my" min="-350" max="350" value="0"><span id="myv"></span></div>
+    <div class="slider"><span>z (mm)</span><input type="range" id="mz" min="-50" max="450" value="150"><span id="mzv"></span></div>
+    <div class="slider"><span>pitch (°)</span><input type="range" id="mp" min="-90" max="90" value="0"><span id="mpv"></span></div>
+    <div class="slider"><span>roll θ5 (°)</span><input type="range" id="mr" min="-180" max="180" value="0"><span id="mrv"></span></div>
+    <p class="note">Moving a slider switches to manual mode and solves IK live. Click any test to leave manual mode.</p>
+
+    <h2>Arm dimensions (mm)</h2>
+    <div class="row">
+      <label class="f">d1 <input type="number" id="d1" value="100"></label>
+      <label class="f">L2 <input type="number" id="L2" value="120"></label>
+    </div>
+    <div class="row">
+      <label class="f">L3 <input type="number" id="L3" value="120"></label>
+      <label class="f">L4 <input type="number" id="L4" value="80"></label>
+      <button id="applyDims">Apply</button>
+    </div>
+    <p class="note">d1 = base height to shoulder, L2 = upper arm, L3 = forearm, L4 = wrist pitch axis to gripper tip. Limits (°): θ1 [−90, 90], θ2 [0, 150], θ3 [−150, 0], θ4 [−90, 90]. Pitch φ = θ2 + θ3 + θ4. θ5 (roll) does not move the tip.</p>
+
+    <h2>Neural model predictions</h2>
+    <p class="note">Load a file or paste one line per test: <code>id,t1,t2,t3,t4</code> (a header line is fine), e.g. <code>nn_predictions.csv</code> from the notebook. Its test set matches this page's defaults (200 random tests, seed 42).</p>
+    <div class="row"><button id="predFileBtn">Load file…</button><input type="file" id="predFile" accept=".csv,text/csv,text/plain" style="display:none"><span class="note" id="predFileName" style="margin:0"></span></div>
+    <textarea id="preds" rows="5" placeholder="id,t1,t2,t3,t4&#10;0,0.512,1.203,-1.044,0.118&#10;1,..."></textarea>
+    <div class="row" style="margin-top:6px">
+      <select id="unit"><option value="rad">radians</option><option value="deg">degrees</option></select>
+      <button class="primary" id="loadPreds">Load</button>
+      <button id="demoPreds">Demo (noisy fake)</button>
+      <button id="clearPreds">Clear</button>
+    </div>
+    <div class="msg" id="predMsg"></div>
+
+    <h2>Export test set</h2>
+    <p class="note">The same targets for your Python training check and the ESP32 benchmark. Columns: id, x, y, z (mm), pitch, θ1–θ4 (radians, closed-form; blank if no solution).</p>
+    <div class="row"><button id="copyCsv">Copy CSV</button><span class="msg" id="copyMsg"></span></div>
+    <textarea id="csvOut" rows="4" readonly></textarea>
+  </aside>
+</div>
+
+<div class="tablewrap">
+  <div class="stats" id="stats"></div>
+  <div class="scroll"><table class="tests" id="tbl"></table></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+(function(){
+"use strict";
+const DEG = Math.PI/180;
+const P = {d1:100, L2:120, L3:120, L4:80};
+const LIM = [[-90,90],[0,150],[-150,0],[-90,90]];
+const $ = id => document.getElementById(id);
+
+/* ---------- kinematics ---------- */
+function fk(q){
+  const [t1,t2,t3,t4] = q;
+  const a3 = t2+t3, phi = t2+t3+t4, c1 = Math.cos(t1), s1 = Math.sin(t1);
+  const rE = P.L2*Math.cos(t2), zE = P.d1 + P.L2*Math.sin(t2);
+  const rW = rE + P.L3*Math.cos(a3), zW = zE + P.L3*Math.sin(a3);
+  const rT = rW + P.L4*Math.cos(phi), zT = zW + P.L4*Math.sin(phi);
+  const p = (r,z) => [r*c1, r*s1, z];
+  return {x:rT*c1, y:rT*s1, z:zT, phi, r:rT, pts:[[0,0,0],[0,0,P.d1],p(rE,zE),p(rW,zW),p(rT,zT)]};
+}
+function withinLimits(q){
+  return q.every((v,i) => v/DEG >= LIM[i][0]-1e-6 && v/DEG <= LIM[i][1]+1e-6);
+}
+function ik(x,y,z,phi){
+  const t1 = Math.atan2(y,x), r = Math.hypot(x,y);
+  const rw = r - P.L4*Math.cos(phi), zw = z - P.d1 - P.L4*Math.sin(phi);
+  const c3 = (rw*rw + zw*zw - P.L2*P.L2 - P.L3*P.L3)/(2*P.L2*P.L3);
+  if (c3 > 1+1e-9 || c3 < -1-1e-9) return {ok:false, reason:"unreachable"};
+  const t3 = -Math.acos(Math.max(-1, Math.min(1, c3)));          // elbow-up branch
+  const t2 = Math.atan2(zw,rw) - Math.atan2(P.L3*Math.sin(t3), P.L2 + P.L3*Math.cos(t3));
+  const t4 = phi - t2 - t3;
+  const q = [t1,t2,t3,t4];
+  return {ok:true, q, inLim: withinLimits(q)};
+}
+function wrapPi(a){ return Math.atan2(Math.sin(a), Math.cos(a)); }
+function posErr(q, t){ const f = fk(q); return {mm: Math.hypot(f.x-t.x, f.y-t.y, f.z-t.z), pitchDeg: Math.abs(wrapPi(f.phi - t.phi))/DEG}; }
+
+/* ---------- test set ---------- */
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function fromQ(id, kind, label, qDeg){
+  const q = qDeg.map(v => v*DEG), f = fk(q);
+  return {id, kind, label, x:f.x, y:f.y, z:f.z, phi:f.phi};
+}
+function specialTests(){
+  const S = [
+    fromQ("S1","special","Home pose",[0,90,-90,0]),
+    fromQ("S2","special","Fully stretched (singular)",[0,0,0,0]),
+    fromQ("S3","special","Pointing straight down",[30,60,-100,-50]),
+    fromQ("S4","special","Folded near the base",[-45,120,-140,-60]),
+    {id:"S5",kind:"special",label:"Needs θ4 outside limits",x:200,y:0,z:100,phi:90*DEG},
+    {id:"S6",kind:"special",label:"Unreachable (too far)",x:450,y:0,z:100,phi:0}
+  ];
+  return S;
+}
+function randomTests(n, seed){
+  const rnd = mulberry32(seed|0), out = [];
+  let guard = 0;
+  while (out.length < n && guard < n*500){
+    guard++;
+    const q = LIM.map(([lo,hi]) => (lo + (hi-lo)*rnd())*DEG);
+    const f = fk(q);
+    if (f.r < 20) continue;   // tip must be in front of the base axis, else atan2 flips θ1
+    if (Math.abs(f.phi) > 90*DEG) continue;
+    if (f.pts.slice(2).some(p => p[2] < 0)) continue;
+    out.push({id:String(out.length), kind:"random", label:"Random", x:f.x, y:f.y, z:f.z, phi:f.phi});
+  }
+  return out;
+}
+
+let tests = [], sel = 0, manual = false, preds = new Map();
+function solveAll(){
+  for (const t of tests){
+    const r = ik(t.x,t.y,t.z,t.phi);
+    t.cf = r;
+    t.cfErr = r.ok ? posErr(r.q, t) : null;
+    const p = preds.get(t.id);
+    t.nn = p || null;
+    t.nnErr = p ? posErr(p, t) : null;
+  }
+}
+
+/* ---------- 3D scene ---------- */
+const view = $("view");
+let renderer, scene, camera, controls, world, armCF, armNN, targetMesh, arrow, cloud, grid;
+const dark = () => window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches;
+
+function mat(color, op){ return new THREE.MeshStandardMaterial({color, roughness:.55, metalness:.08, transparent:op<1, opacity:op, depthWrite:op>=1}); }
+function cylZ(rt, rb, h, m){ const g = new THREE.CylinderGeometry(rt, rb, h, 32); g.rotateX(Math.PI/2); const mesh = new THREE.Mesh(g, m); mesh.position.z = h/2; return mesh; }
+function boxX(len, w, h, m){ const g = new THREE.BoxGeometry(len, w, h); g.translate(len/2, 0, 0); return new THREE.Mesh(g, m); }
+function sph(r, m){ return new THREE.Mesh(new THREE.SphereGeometry(r, 24, 16), m); }
+
+function buildArm(c){
+  const op = c.op, mLink = mat(c.link, op), mJoint = mat(c.joint, op), mGrip = mat(c.grip, op);
+  const root = new THREE.Group();
+  root.add(cylZ(48, 52, 12, mJoint));
+  const j1 = new THREE.Group(); root.add(j1);
+  const ped = cylZ(24, 30, P.d1, mLink); j1.add(ped);
+  const sh = new THREE.Group(); sh.position.set(0,0,P.d1); j1.add(sh);
+  sh.add(boxX(P.L2, 22, 22, mLink)); sh.add(sph(17, mJoint));
+  const el = new THREE.Group(); el.position.set(P.L2,0,0); sh.add(el);
+  el.add(boxX(P.L3, 18, 18, mLink)); el.add(sph(14, mJoint));
+  const wr = new THREE.Group(); wr.position.set(P.L3,0,0); el.add(wr);
+  wr.add(sph(12, mJoint));
+  const roll = new THREE.Group(); wr.add(roll);
+  const palmLen = P.L4*0.45, fingLen = P.L4 - palmLen;
+  roll.add(boxX(palmLen, 30, 12, mGrip));
+  const f1 = boxX(fingLen, 5, 8, mGrip); f1.position.set(palmLen, 11, 0); roll.add(f1);
+  const f2 = boxX(fingLen, 5, 8, mGrip); f2.position.set(palmLen, -11, 0); roll.add(f2);
+  const tip = sph(4.5, mat(c.tip, Math.max(op, .8))); tip.position.set(P.L4,0,0); roll.add(tip);
+  return {root, set(q, r5){ j1.rotation.z = q[0]; sh.rotation.y = -q[1]; el.rotation.y = -q[2]; wr.rotation.y = -q[3]; roll.rotation.x = r5||0; }};
+}
+
+function makeGrid(){
+  if (grid) scene.remove(grid);
+  grid = new THREE.GridHelper(900, 18, dark()?0x6b6a65:0x888780, dark()?0x3a3a37:0xd3d1c7);
+  scene.add(grid);
+}
+function setSceneColor(){
+  const bg = getComputedStyle(document.documentElement).getPropertyValue("--scene").trim() || "#f1efe8";
+  renderer.setClearColor(new THREE.Color(bg));
+  makeGrid();
+}
+
+function rebuildArms(){
+  if (armCF) world.remove(armCF.root);
+  if (armNN) world.remove(armNN.root);
+  armCF = buildArm({link:0x7F77DD, joint:0x3C3489, grip:0x534AB7, tip:0x26215C, op:1});
+  armNN = buildArm({link:0xD85A30, joint:0x993C1D, grip:0xD85A30, tip:0x712B13, op:.42});
+  world.add(armCF.root); world.add(armNN.root);
+  armCF.set(cur.q, cur.r5); armNN.set(curNN.q, cur.r5);
+}
+
+function initScene(){
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(42, 1, 1, 6000);
+  camera.position.set(520, 420, 560);
+  renderer = new THREE.WebGLRenderer({antialias:true});
+  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio||1));
+  view.appendChild(renderer.domElement);
+  controls = new THREE.OrbitControls(camera, renderer.domElement);
+  controls.target.set(80, 130, 0); controls.enableDamping = true; controls.update();
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8a877e, .85));
+  const d = new THREE.DirectionalLight(0xffffff, .75); d.position.set(300, 600, 400); scene.add(d);
+  world = new THREE.Group(); world.rotation.x = -Math.PI/2; scene.add(world);   // world uses z-up robot coordinates
+  const axes = new THREE.AxesHelper(70); world.add(axes);
+  targetMesh = sph(8, mat(0xEF9F27, 1)); world.add(targetMesh);
+  arrow = new THREE.ArrowHelper(new THREE.Vector3(1,0,0), new THREE.Vector3(), 70, 0xBA7517, 16, 10); world.add(arrow);
+  setSceneColor();
+  if (window.matchMedia) matchMedia("(prefers-color-scheme: dark)").addEventListener("change", setSceneColor);
+  rebuildArms();
+  new ResizeObserver(resize).observe(view); resize();
+  requestAnimationFrame(loop);
+}
+function resize(){
+  const w = view.clientWidth, h = view.clientHeight;
+  renderer.setSize(w, h); camera.aspect = w/h; camera.updateProjectionMatrix();
+}
+
+function buildCloud(){
+  if (!world) return;
+  if (cloud) { world.remove(cloud); cloud.geometry.dispose(); }
+  const pos = [], col = [], c = new THREE.Color();
+  for (const t of tests){
+    pos.push(t.x, t.y, t.z);
+    let hex = 0x888780;
+    if (t.nnErr) hex = t.nnErr.mm < 1 ? 0x1D9E75 : t.nnErr.mm < 5 ? 0xEF9F27 : 0xE24B4A;
+    else if (!t.cf.ok) hex = 0xE24B4A; else if (!t.cf.inLim) hex = 0xEF9F27;
+    c.setHex(hex); col.push(c.r, c.g, c.b);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  cloud = new THREE.Points(g, new THREE.PointsMaterial({size:6, vertexColors:true, sizeAttenuation:true}));
+  cloud.visible = $("showCloud").checked;
+  world.add(cloud);
+}
+
+/* ---------- animation state ---------- */
+const cur = {q:[0,90*DEG,-90*DEG,0], r5:0}, curNN = {q:[0,90*DEG,-90*DEG,0]};
+let anim = null;
+function animateTo(q, qNN, r5){
+  anim = {t0: performance.now(), dur: 550, from: cur.q.slice(), to: q || cur.q.slice(), fromNN: curNN.q.slice(), toNN: qNN || q || curNN.q.slice(), r0: cur.r5, r1: r5||0};
+}
+function loop(now){
+  if (anim){
+    let u = Math.min(1, (now - anim.t0)/anim.dur); u = u<.5 ? 2*u*u : 1 - Math.pow(-2*u+2, 2)/2;
+    cur.q = anim.from.map((v,i) => v + (anim.to[i]-v)*u);
+    curNN.q = anim.fromNN.map((v,i) => v + (anim.toNN[i]-v)*u);
+    cur.r5 = anim.r0 + (anim.r1 - anim.r0)*u;
+    if (u >= 1) anim = null;
+  }
+  armCF.set(cur.q, cur.r5); armNN.set(curNN.q, cur.r5);
+  armNN.root.visible = $("showGhost").checked && !!showNN;
+  controls.update(); renderer.render(scene, camera);
+  requestAnimationFrame(loop);
+}
+let showNN = false;
+
+function placeTarget(t, state){
+  targetMesh.position.set(t.x, t.y, t.z);
+  targetMesh.material.color.setHex(state === "bad" ? 0xE24B4A : state === "warn" ? 0xBA7517 : 0xEF9F27);
+  const th = Math.atan2(t.y, t.x);
+  const dir = new THREE.Vector3(Math.cos(t.phi)*Math.cos(th), Math.cos(t.phi)*Math.sin(th), Math.sin(t.phi));
+  arrow.position.set(t.x - dir.x*78, t.y - dir.y*78, t.z - dir.z*78);
+  arrow.setDirection(dir);
+}
+
+/* ---------- formatting ---------- */
+const f1 = v => (Math.abs(v) < 0.05 ? 0 : v).toFixed(1);
+function fe(v){ if (v == null) return "–"; if (v === 0) return "0"; if (v < 1e-3) return v.toExponential(1); return v.toFixed(v < 10 ? 3 : 1); }
+function errClass(v){ return v == null ? "" : v < 1 ? "err-ok" : v < 5 ? "err-warn" : "err-bad"; }
+function statusOf(t){
+  if (!t.cf.ok) return ['<span class="pill p-bad">unreachable</span>', "bad"];
+  if (!t.cf.inLim) return ['<span class="pill p-warn">outside limits</span>', "warn"];
+  return ['<span class="pill p-ok">solved</span>', "ok"];
+}
+
+/* ---------- selection & readout ---------- */
+function showTest(t, r5){
+  const [pill, state] = statusOf(t);
+  placeTarget(t, state);
+  showNN = !!t.nn;
+  if (t.cf.ok) animateTo(t.cf.q, t.nn, r5); else animateTo(null, t.nn, r5);
+  const rows = ["θ1 base","θ2 shoulder","θ3 elbow","θ4 wrist"].map((n,i) => {
+    const a = t.cf.ok ? t.cf.q[i]/DEG : null, b = t.nn ? t.nn[i]/DEG : null;
+    const lim = t.cf.ok && (a < LIM[i][0]-1e-6 || a > LIM[i][1]+1e-6) ? ' class="err-warn"' : "";
+    return `<tr><td>${n}</td><td${lim}>${a==null?"–":f1(a)}°</td>${t.nn?`<td>${f1(b)}°</td><td>${f1(b-a)}°</td>`:""}</tr>`;
+  }).join("");
+  $("readout").innerHTML =
+    `<div class="row"><b>${t.id}</b> <span class="note" style="margin:0">${t.label}</span> ${pill}</div>
+     <div class="note" style="margin:0 0 6px">Target x ${f1(t.x)}, y ${f1(t.y)}, z ${f1(t.z)} mm · pitch ${f1(t.phi/DEG)}°</div>
+     <table class="readout"><tr><th>Joint</th><th>Closed-form</th>${t.nn?"<th>Neural</th><th>Δ</th>":""}</tr>${rows}
+     <tr><td>Tip error</td><td class="${errClass(t.cfErr&&t.cfErr.mm)}">${t.cfErr?fe(t.cfErr.mm)+" mm":"–"}</td>${t.nn?`<td class="${errClass(t.nnErr.mm)}">${fe(t.nnErr.mm)} mm</td><td></td>`:""}</tr>
+     <tr><td>Pitch error</td><td>${t.cfErr?fe(t.cfErr.pitchDeg)+"°":"–"}</td>${t.nn?`<td>${fe(t.nnErr.pitchDeg)}°</td><td></td>`:""}</tr></table>`;
+  $("overlay").innerHTML = `<b>${t.id}</b> · ${t.label}<br>Closed-form: ${t.cf.ok ? (t.cf.inLim ? "solved" : "solved, but a joint is outside its limits") : "no solution, target out of reach"}${t.cfErr ? " · tip error " + fe(t.cfErr.mm) + " mm" : ""}${t.nn ? "<br>Neural: tip error " + fe(t.nnErr.mm) + " mm, pitch error " + fe(t.nnErr.pitchDeg) + "°" : ""}`;
+}
+function select(i){
+  if (!tests.length) return;
+  manual = false; $("manualPill").style.display = "none";
+  sel = (i + tests.length) % tests.length;
+  showTest(tests[sel], 0);
+  document.querySelectorAll("#tbl tr.sel").forEach(r => r.classList.remove("sel"));
+  const row = document.querySelector(`#tbl tr[data-i="${sel}"]`);
+  if (row){
+    row.classList.add("sel");
+    // scroll only inside the table box, never the page
+    const box = $("tbl").parentElement, head = $("tbl").rows[0].offsetHeight;
+    const top = row.offsetTop, bottom = top + row.offsetHeight;
+    if (top - head < box.scrollTop) box.scrollTop = top - head;
+    else if (bottom > box.scrollTop + box.clientHeight) box.scrollTop = bottom - box.clientHeight;
+  }
+}
+
+/* ---------- table & stats ---------- */
+function pct(arr, p){ if (!arr.length) return null; const s = arr.slice().sort((a,b)=>a-b); return s[Math.max(0, Math.ceil(p*s.length)-1)]; }
+function statBox(k, arr){
+  if (!arr.length) return `<div class="stat"><div class="k">${k}</div><div class="v">–</div></div>`;
+  const mean = arr.reduce((a,b)=>a+b,0)/arr.length;
+  return `<div class="stat"><div class="k">${k} (n=${arr.length})</div><div class="v">mean ${fe(mean)} · p95 ${fe(pct(arr,.95))} · max ${fe(Math.max(...arr))} mm</div></div>`;
+}
+function renderTable(){
+  const rnd = tests.filter(t => t.kind === "random");
+  const cf = rnd.filter(t => t.cfErr).map(t => t.cfErr.mm);
+  const nn = rnd.filter(t => t.nnErr).map(t => t.nnErr.mm);
+  const nSolved = tests.filter(t => t.cf.ok && t.cf.inLim).length;
+  $("stats").innerHTML =
+    `<div class="stat"><div class="k">Tests</div><div class="v">${rnd.length} random + ${tests.length-rnd.length} special · ${nSolved} solved within limits</div></div>` +
+    statBox("Closed-form tip error, random tests", cf) + statBox("Neural tip error, random tests", nn);
+  const hasNN = nn.length > 0;
+  let h = `<tr><th>id</th><th>case</th><th>x</th><th>y</th><th>z</th><th>pitch°</th><th>θ1°</th><th>θ2°</th><th>θ3°</th><th>θ4°</th><th>status</th><th>CF err (mm)</th>${hasNN?"<th>NN err (mm)</th>":""}</tr>`;
+  tests.forEach((t,i) => {
+    const q = t.cf.ok ? t.cf.q.map(v => f1(v/DEG)) : ["–","–","–","–"];
+    h += `<tr data-i="${i}"><td>${t.id}</td><td>${t.label}</td><td>${f1(t.x)}</td><td>${f1(t.y)}</td><td>${f1(t.z)}</td><td>${f1(t.phi/DEG)}</td><td>${q[0]}</td><td>${q[1]}</td><td>${q[2]}</td><td>${q[3]}</td><td>${statusOf(t)[0]}</td><td class="${errClass(t.cfErr&&t.cfErr.mm)}">${t.cfErr?fe(t.cfErr.mm):"–"}</td>${hasNN?`<td class="${errClass(t.nnErr&&t.nnErr.mm)}">${t.nnErr?fe(t.nnErr.mm):"–"}</td>`:""}</tr>`;
+  });
+  $("tbl").innerHTML = h;
+}
+function exportCsv(){
+  const lines = ["id,x_mm,y_mm,z_mm,pitch_rad,t1_rad,t2_rad,t3_rad,t4_rad"];
+  for (const t of tests){
+    const q = t.cf.ok ? t.cf.q.map(v => v.toFixed(8)) : ["","","",""];
+    lines.push([t.id, t.x.toFixed(6), t.y.toFixed(6), t.z.toFixed(6), t.phi.toFixed(8), ...q].join(","));
+  }
+  $("csvOut").value = lines.join("\n");
+}
+
+function refresh(keepSel){
+  solveAll(); buildCloud(); renderTable(); exportCsv();
+  select(keepSel ? sel : 0);
+}
+function regenerate(){
+  const n = Math.max(1, Math.min(5000, parseInt($("nTests").value)||200));
+  tests = specialTests().concat(randomTests(n, parseInt($("seed").value)||0));
+  preds = new Map(); showNN = false; $("predMsg").textContent = "";
+  refresh(false);
+}
+
+/* ---------- manual mode ---------- */
+const sliders = ["mx","my","mz","mp","mr"];
+function manualUpdate(){
+  sliders.forEach(id => $(id+"v").textContent = $(id).value + (id==="mp"||id==="mr" ? "°" : ""));
+  manual = true; $("manualPill").style.display = "inline-block"; stopPlay();
+  const t = {id:"M", kind:"manual", label:"Manual target", x:+$("mx").value, y:+$("my").value, z:+$("mz").value, phi:+$("mp").value*DEG};
+  t.cf = ik(t.x,t.y,t.z,t.phi); t.cfErr = t.cf.ok ? posErr(t.cf.q, t) : null; t.nn = null; t.nnErr = null;
+  anim = null;
+  if (t.cf.ok){ cur.q = t.cf.q.slice(); }
+  cur.r5 = +$("mr").value*DEG;
+  showNN = false;
+  const [, state] = statusOf(t); placeTarget(t, state);
+  showTest(t, cur.r5); anim = null; if (t.cf.ok) cur.q = t.cf.q.slice();
+  document.querySelectorAll("#tbl tr.sel").forEach(r => r.classList.remove("sel"));
+}
+sliders.forEach(id => { $(id).addEventListener("input", manualUpdate); $(id+"v").textContent = $(id).value + (id==="mp"||id==="mr" ? "°" : ""); });
+
+/* ---------- predictions ---------- */
+function loadPreds(text, unit, demo){
+  const k = unit === "deg" ? DEG : 1, map = new Map();
+  let bad = 0, header = 0;
+  for (const line of text.split(/\r?\n/)){
+    const s = line.trim(); if (!s) continue;
+    const parts = s.split(/[,;\t ]+/);
+    const nums = parts.slice(1,5).map(Number);
+    if (parts.length < 5 || nums.some(isNaN)){ if (/[a-z]/i.test(parts[1]||"") && !map.size) header++; else bad++; continue; }
+    map.set(parts[0], nums.map(v => v*k));
+  }
+  const ids = new Set(tests.map(t => t.id));
+  const matched = [...map.keys()].filter(id => ids.has(id)).length;
+  preds = map; refresh(true);
+  $("predMsg").innerHTML = map.size
+    ? `<span class="err-ok">${demo ? "Demo predictions" : "Loaded"}: ${matched} of ${tests.length} tests matched.</span>${bad ? ` <span class="err-warn">${bad} line(s) skipped.</span>` : ""}${matched < map.size ? ` <span class="err-warn">${map.size-matched} id(s) not in this test set.</span>` : ""}`
+    : `<span class="err-bad">No valid lines found. Expected: id,t1,t2,t3,t4</span>`;
+}
+$("loadPreds").onclick = () => loadPreds($("preds").value, $("unit").value, false);
+$("predFileBtn").onclick = () => $("predFile").click();
+$("predFile").onchange = e => {
+  const f = e.target.files && e.target.files[0]; if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => { $("preds").value = String(rd.result); $("predFileName").textContent = f.name; loadPreds($("preds").value, $("unit").value, false); };
+  rd.onerror = () => { $("predMsg").innerHTML = '<span class="err-bad">Could not read that file.</span>'; };
+  rd.readAsText(f);
+  e.target.value = "";
+};
+$("clearPreds").onclick = () => { preds = new Map(); $("preds").value = ""; $("predMsg").textContent = ""; refresh(true); };
+$("demoPreds").onclick = () => {
+  const rnd = mulberry32(7); const g = () => { let u=0,v=0; while(!u) u=rnd(); while(!v) v=rnd(); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v); };
+  const lines = ["id,t1,t2,t3,t4"];
+  for (const t of tests) if (t.cf.ok) lines.push([t.id, ...t.cf.q.map(v => (v + g()*0.8*DEG).toFixed(6))].join(","));
+  $("preds").value = lines.join("\n"); $("unit").value = "rad";
+  loadPreds($("preds").value, "rad", true);
+};
+
+/* ---------- controls ---------- */
+let playTimer = null;
+function stopPlay(){ if (playTimer){ clearInterval(playTimer); playTimer = null; $("play").textContent = "▶ Play all"; } }
+$("play").onclick = () => {
+  if (playTimer) return stopPlay();
+  $("play").textContent = "■ Stop";
+  if (manual) select(sel);
+  playTimer = setInterval(() => select(sel+1), 1100);
+};
+$("regen").onclick = () => { stopPlay(); regenerate(); };
+$("prev").onclick = () => { stopPlay(); select(sel-1); };
+$("next").onclick = () => { stopPlay(); select(sel+1); };
+$("tbl").addEventListener("click", e => { const tr = e.target.closest("tr[data-i]"); if (tr){ stopPlay(); select(+tr.dataset.i); } });
+$("showCloud").onchange = () => { if (cloud) cloud.visible = $("showCloud").checked; };
+$("applyDims").onclick = () => {
+  for (const k of ["d1","L2","L3","L4"]){ const v = parseFloat($(k).value); if (v > 0) P[k] = v; else $(k).value = P[k]; }
+  rebuildArms(); stopPlay(); regenerate();
+};
+$("copyCsv").onclick = async () => {
+  const ta = $("csvOut");
+  try { await navigator.clipboard.writeText(ta.value); $("copyMsg").innerHTML = '<span class="err-ok">Copied.</span>'; }
+  catch(e){ ta.focus(); ta.select(); $("copyMsg").innerHTML = '<span class="err-warn">Copy blocked here: the text below is selected, press Ctrl/Cmd+C.</span>'; }
+};
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+  if (e.key === "ArrowRight") { stopPlay(); select(sel+1); }
+  if (e.key === "ArrowLeft") { stopPlay(); select(sel-1); }
+});
+
+/* ---------- start ---------- */
+if (typeof THREE === "undefined" || !THREE.OrbitControls){
+  $("overlay").textContent = "The 3D library could not load. The tables and CSV export still work.";
+  const stub = {set(){}, root:{visible:true}};
+  armCF = stub; armNN = stub;
+  window.__noGL = true;
+} else {
+  try { initScene(); } catch(e){ $("overlay").textContent = "3D view unavailable: " + e.message; }
+}
+if (window.__noGL){ placeTarget = function(){}; }
+regenerate();
+})();
+</script>
+</body>
+</html>

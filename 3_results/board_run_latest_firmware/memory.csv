@@ -1,0 +1,8 @@
+item,bytes
+model size in flash (nn_f32),20876
+model size in flash (nn_int8),10512
+tensor arena used (nn_f32),1192
+tensor arena used (nn_int8),1900
+free internal heap (start),253248
+free internal heap (after_setup),252984
+benchmark task: minimum free stack,13580
